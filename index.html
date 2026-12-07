@@ -424,6 +424,14 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     return null;
   }
   function colL(i) { var s = ''; i++; while (i > 0) { var r = (i - 1) % 26; s = String.fromCharCode(65 + r) + s; i = Math.floor((i - 1) / 26); } return s; }
+  function metaRows(meta) {
+    return [
+      ['Nama Nasabah', (meta && meta.nama) || '-'],
+      ['Usia', (meta && meta.usia) || '-'],
+      ['No. Telp / WA', (meta && meta.telp) || '-'],
+      ['Tanggal', (meta && meta.tanggal) || '']
+    ];
+  }
 
   /* ================= EXCEL ================= */
   function buildXlsx(JSZip, rk, meta) {
@@ -456,7 +464,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         var cs = Object.keys(self.rows[r]).map(Number).sort(function (a, b) { return a - b; });
         var cells = cs.map(function (c) {
           maxC = Math.max(maxC, c); var cell = self.rows[r][c], ref = colL(c) + r, v = cell.val, st = cell.st;
-          var p = (typeof v === 'string') ? parseNum(v) : (typeof v === 'number' ? { v: v, rp: false } : null);
+          var p = (!st.text && typeof v === 'string') ? parseNum(v) : (typeof v === 'number' ? { v: v, rp: false } : null);
           if (p) return '<c r="' + ref + '" s="' + S(Object.assign({}, st, { rp: p.rp, h: st.h === 'left' ? 'right' : st.h })) + '"><v>' + p.v + '</v></c>';
           return '<c r="' + ref + '" s="' + S(st) + '" t="inlineStr"><is><t xml:space="preserve">' + esc(v) + '</t></is></c>';
         }).join('');
@@ -480,8 +488,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     var r = 1;
     s1.merge(r, 0, N - 1, rk.title, { f: 3, fill: 'dark', h: 'left' }); s1.ht[r] = 40; r++;
     s1.merge(r, 0, N - 1, 'Welly Leo  |  Financial Consultant & Risk Specialist', { f: 2, fill: 'main' }); s1.ht[r] = 26; r += 2;
-    [['Nama Nasabah', meta.nama || ''], ['Tanggal', meta.tanggal]].forEach(function (p) {
-      s1.set(r, 0, p[0], { f: 1, fill: 'tint', b: 1 }); s1.merge(r, 1, N - 1, p[1], { b: 1 }); s1.ht[r] = 26; r++;
+    metaRows(meta).forEach(function (p) {
+      s1.set(r, 0, p[0], { f: 1, fill: 'tint', b: 1 }); s1.merge(r, 1, N - 1, p[1], { b: 1, text: 1 }); s1.ht[r] = 26; r++;
     });
     r++;
     rk.sections.forEach(function (sec) {
@@ -551,7 +559,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     function rowH(txts, ws, size) { var m = 1; txts.forEach(function (t, i) { m = Math.max(m, wrap(t, F, size, ws[i] - 12).length); }); return m * (size + 4) + 8; }
 
     newPage(true);
-    [['Nama Nasabah', meta.nama || ''], ['Tanggal', meta.tanggal]].forEach(function (p) { var ws = [200, CW - 200], h = 26; cell(M, y, ws[0], h, p[0], { fill: C(G.tint), bold: 1, size: FS }); cell(M + ws[0], y, ws[1], h, p[1], { fill: white, size: FS }); y -= h; });
+    metaRows(meta).forEach(function (p) { var ws = [200, CW - 200], h = 26; cell(M, y, ws[0], h, p[0], { fill: C(G.tint), bold: 1, size: FS }); cell(M + ws[0], y, ws[1], h, p[1], { fill: white, size: FS }); y -= h; });
     y -= 16;
     rk.sections.forEach(function (sec) {
       band(sec.title);
@@ -871,8 +879,17 @@ async function exportCalculator(kind,ck){
     try{ if(CALC_FN[ck]) w[CALC_FN[ck]](); }catch(e){}
     var rk=REKAP.extract(ck,w);
     if(!rk.ok){ toast('Isi data dan klik tombol Hitung terlebih dahulu'); return; }
-    var nama=(window.prompt('Nama Nasabah (boleh dikosongkan):','')||'').trim();
-    var meta={nama:nama,tanggal:todayStr()};
+    var getVal=function(id){ var el=d.getElementById(id); return el?String(el.value||'').trim():''; };
+    var nama=getVal('client-nama');
+    var usiaRaw=getVal('client-usia');
+    var telp=getVal('client-telp');
+    if(!nama){ nama=(window.prompt('Nama Nasabah (boleh dikosongkan):','')||'').trim(); }
+    var meta={
+      nama:nama,
+      usia:usiaRaw?(/tahun|thn/i.test(usiaRaw)?usiaRaw:usiaRaw+' Tahun'):'',
+      telp:telp,
+      tanggal:todayStr()
+    };
     var safe=nama.replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,''), iso=new Date().toISOString().slice(0,10);
     var base='Rekap_'+rk.fn+(safe?'_'+safe:'')+'_'+iso;
     if(kind==='pdf') saveBytes(await REKAP.buildRekapPdf(PDFLib,rk,meta),base+'.pdf','application/pdf');
